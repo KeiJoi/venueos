@@ -1240,25 +1240,31 @@ public sealed class OperationsTests
         Assert.Equal(GreetingProgress.None, coordinator.GetProgress(guest)); // nothing left in flight to strand
     }
 
-    /// <summary>Backs the Attendance Visitors row state machine: Not Greeted → Queued (while pending) → Greeting...
-    /// (once Greeter dequeues it) → back to None once completed (at which point Attendance itself is now Greeted, so
-    /// the row switches to the Greeted state and hides Greet/Mark Greeted entirely).</summary>
+    /// <summary>Backs the Attendance Visitors row state machine: Not Greeted → Queued (while waiting out the greeting
+    /// delay, then while queued in Greeter) → Greeting... (once Greeter dequeues it) → back to None once completed (at
+    /// which point Attendance itself is now Greeted, so the row switches to the Greeted state and hides Greet/Mark
+    /// Greeted entirely). 0.3.15: the delay is held by the coordinator, before Greeter is handed the guest.</summary>
     [Fact] public async Task GreetingCoordinator_getprogress_reflects_queued_then_in_progress_then_clears_after_completion()
     {
         var clock = new Clock(); var chat = Chat(clock, []); using var db = NewDb(); var venue = Guid.NewGuid();
         var (greeter, _, isGreetedFake) = NewGreeterWithPreset(clock, chat, db, venue, "hi <name>", delay: 5);
         var vip = new VipOrchestrationService();
-        var coordinator = new GreetingCoordinator(isGreetedFake, greeter, vip, chat);
+        var coordinator = new GreetingCoordinator(isGreetedFake, greeter, vip, chat, clock: clock);
         var guest = new GuestIdentity("Mair", "Balmung");
 
         Assert.Equal(GreetingProgress.None, coordinator.GetProgress(guest));
         coordinator.TryGreet(guest, GreetingSource.AutomaticArrival);
+        Assert.Equal(GreetingProgress.Queued, coordinator.GetProgress(guest)); // waiting out the 5 s delay
+        greeter.Tick(); coordinator.Tick();
         Assert.Equal(GreetingProgress.Queued, coordinator.GetProgress(guest));
+        Assert.Equal(0, greeter.PendingCount);
 
-        greeter.Tick(); // dequeues and starts the delay countdown
+        clock.Advance(5); coordinator.Tick(); // delay elapsed: handed to Greeter
+        Assert.Equal(GreetingProgress.Queued, coordinator.GetProgress(guest));
+        greeter.Tick(); // dequeues and submits the first line
         Assert.Equal(GreetingProgress.InProgress, coordinator.GetProgress(guest));
 
-        clock.Advance(5); greeter.Tick(); await chat.TickAsync();
+        await chat.TickAsync();
         Assert.Equal(GreetingProgress.None, coordinator.GetProgress(guest));
         Assert.True(isGreetedFake(guest));
     }

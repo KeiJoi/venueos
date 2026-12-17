@@ -297,8 +297,45 @@ public sealed class AttendanceService(PresenceService presence, IVenueDatabase d
 /// Greeter's config; the preset *library* and hotbar assignments live in <see cref="IVenueDatabase"/> instead
 /// (donor: presets/hotbar in SQLite, everything else in <c>Configuration</c> — the same split, reproduced).
 /// <see cref="ActivePresetId"/> is persisted so switching venues and back restores whichever DJ was active, rather
-/// than always resetting to "None."</summary>
-public sealed record GreeterSettings(bool AutoGreetEnabled = true, int GreetDelaySeconds = 0, bool Enabled = true, long? ActivePresetId = null);
+/// than always resetting to "None."
+/// <see cref="GreetDelaySeconds"/> (0.3.15) is the one shared greeting delay: how many seconds
+/// <see cref="GreetingCoordinator"/> waits after a guest becomes eligible before sending that guest's first greeting
+/// message — a normal Greeter line, a VIP's private tell, or (VIP Only Mode) a VIP's own messages. 0 means no extra
+/// wait, not "greeting disabled." The supported range is <see cref="MinGreetDelaySeconds"/>–<see cref="MaxGreetDelaySeconds"/>;
+/// the stored value is never rewritten on load, only clamped where it is used (<see cref="ClampGreetDelay"/>).</summary>
+public sealed record GreeterSettings(bool AutoGreetEnabled = true, int GreetDelaySeconds = 0, bool Enabled = true, long? ActivePresetId = null)
+{
+    public const string ModuleId = "core.greeter";
+    public const int SchemaVersion = 1;
+    public const int MinGreetDelaySeconds = 0;
+    public const int MaxGreetDelaySeconds = 20;
+    public static int ClampGreetDelay(int seconds) => Math.Clamp(seconds, MinGreetDelaySeconds, MaxGreetDelaySeconds);
+}
+
+/// <summary>The one write path for Greeter's settings (Settings → Modules → Greeter, and the DJ hotbar's active
+/// preset). <b>0.3.15 fix:</b> the Settings panel used to persist a changed value to the venue profile without ever
+/// applying it to the running <see cref="GreeterService"/>; the panel re-reads <see cref="GreeterService.Settings"/>
+/// every frame, so the Delay field (and the Auto Greet / Greeter enabled toggles beside it) snapped straight back to
+/// the value loaded at venue load, and the greeting engine never saw the change. <see cref="Save"/> applies the new
+/// settings to the live service first, then persists exactly that value, so what the panel shows, what the greeter
+/// uses and what is saved are always the same.</summary>
+public sealed class GreeterSettingsEditor(GreeterService greeter, VenueProfileService profiles)
+{
+    public GreeterSettings Settings => greeter.Settings;
+
+    public GreeterSettings Save(Guid venueId, GreeterSettings settings)
+    {
+        var normalized = settings with { GreetDelaySeconds = GreeterSettings.ClampGreetDelay(settings.GreetDelaySeconds) };
+        greeter.Configure(normalized);
+        profiles.SaveModuleConfig(venueId, GreeterSettings.ModuleId, GreeterSettings.SchemaVersion, normalized);
+        return normalized;
+    }
+
+    public GreeterSettings SetGreetDelaySeconds(Guid venueId, int seconds) => Save(venueId, Settings with { GreetDelaySeconds = seconds });
+    public GreeterSettings SetAutoGreetEnabled(Guid venueId, bool enabled) => Save(venueId, Settings with { AutoGreetEnabled = enabled });
+    public GreeterSettings SetEnabled(Guid venueId, bool enabled) => Save(venueId, Settings with { Enabled = enabled });
+    public GreeterSettings SetActivePreset(Guid venueId, long? presetId) => Save(venueId, Settings with { ActivePresetId = presetId });
+}
 
 /// <summary>Full standalone-parity Greeter: a saved preset *library* (any number of presets, via
 /// <see cref="IVenueDatabase"/>) plus five hotbar slots each assignable to any library preset — donor's exact
@@ -358,13 +395,23 @@ public sealed class GreeterService(IClock clock, ChatCommandService chat, IVenue
     /// a local flag.</summary>
     public bool QueueGreeting(GuestIdentity guest)
     {
-        if (!settings.Enabled) { logDecision?.Invoke($"Skipped {guest.Key}: Greeter is disabled."); return false; }
-        if (isGreeted?.Invoke(guest) ?? false) { logDecision?.Invoke($"Skipped {guest.Key}: already greeted."); return false; }
-        if (!queued.Add(guest.Key)) { logDecision?.Invoke($"Skipped {guest.Key}: already queued."); return false; }
-        var preset = ActivePreset();
-        if (preset is null) { queued.Remove(guest.Key); logDecision?.Invoke($"Skipped {guest.Key}: no active preset assigned."); return false; }
-        if (!preset.HasActions) { queued.Remove(guest.Key); logDecision?.Invoke($"Skipped {guest.Key}: active preset '{preset.Name}' has no lines or command."); return false; }
-        queue.Enqueue(guest); logDecision?.Invoke($"Queued {guest.Key}: preset '{preset.Name}'."); return true;
+        if (!CanQueueGreeting(guest, out var reason, out var preset)) { logDecision?.Invoke($"Skipped {guest.Key}: {reason}."); return false; }
+        queued.Add(guest.Key); queue.Enqueue(guest); logDecision?.Invoke($"Queued {guest.Key}: preset '{preset!.Name}'."); return true;
+    }
+    /// <summary>The exact checks <see cref="QueueGreeting"/> applies, without queuing anything — lets
+    /// <see cref="GreetingCoordinator"/> refuse up front a greeting it would otherwise hold through the greeting
+    /// delay only to have Greeter skip it afterwards.</summary>
+    public bool CanQueueGreeting(GuestIdentity guest, out string reason) => CanQueueGreeting(guest, out reason, out _);
+    private bool CanQueueGreeting(GuestIdentity guest, out string reason, out GreetPresetRecord? preset)
+    {
+        preset = null;
+        if (!settings.Enabled) { reason = "Greeter is disabled"; return false; }
+        if (isGreeted?.Invoke(guest) ?? false) { reason = "already greeted"; return false; }
+        if (queued.Contains(guest.Key)) { reason = "already queued"; return false; }
+        preset = ActivePreset();
+        if (preset is null) { reason = "no active preset assigned"; return false; }
+        if (!preset.HasActions) { reason = $"active preset '{preset.Name}' has no lines or command"; return false; }
+        reason = ""; return true;
     }
     /// <summary>Best-effort local queue cleanup only — Attendance owns whether a guest is greeted (see the
     /// type-level remark); this just stops Greeter from continuing to work on someone Attendance has just been told
@@ -399,7 +446,10 @@ public sealed class GreeterService(IClock clock, ChatCommandService chat, IVenue
             var preset = ActivePreset();
             if (preset is null || !preset.HasActions) { Drop(guest, "active preset changed/cleared before their turn came up"); return; }
             logDecision?.Invoke($"Started greeting {guest.Key} with preset '{preset.Name}'.");
-            current = new(guest, BuildSteps(preset), clock.UtcNow.AddSeconds(settings.GreetDelaySeconds));
+            // No start delay here (0.3.15): GreetingCoordinator applies the one configured greeting delay before it
+            // ever queues a guest, so waiting again here would delay the Greeter line a second time (and, for a VIP,
+            // would put the delay between the VIP's tell and the Greeter line instead of before the first message).
+            current = new(guest, BuildSteps(preset), clock.UtcNow);
         }
         if (current.AwaitingDispatch) return; // a step is already in flight — wait for the transport to confirm or fail it
         if (clock.UtcNow < current.NextAt) return;
@@ -546,9 +596,25 @@ public enum GreetingProgress { None, Queued, InProgress }
 /// <see cref="AttendanceService"/> reference) for the same reason <see cref="GreeterService"/> uses one — testable
 /// without a full Attendance/database session, and no risk of a circular constructor dependency; production wires
 /// it to <see cref="AttendanceService.IsGreeted"/> directly (no captured-reference trick needed here, since
-/// <c>AttendanceService</c> already exists by the time this is constructed in <c>Plugin.cs</c>).</summary>
-public sealed class GreetingCoordinator(Func<GuestIdentity, bool> isGreeted, GreeterService greeter, VipOrchestrationService vip, ChatCommandService chat, Action<string>? logDecision = null)
+/// <c>AttendanceService</c> already exists by the time this is constructed in <c>Plugin.cs</c>).
+/// <para><b>Greeting delay (0.3.15).</b> <see cref="GreeterSettings.GreetDelaySeconds"/> is applied here, exactly once
+/// per greeting attempt, between "this guest became eligible" (an automatic arrival or a manual Greet) and the guest's
+/// first outgoing message, on every path: a normal guest's Greeter sequence, a normal-mode VIP (private tell → Greeter
+/// lines → public announcement) and VIP Only Mode (tell → announcement) — the last even while Greeter itself is
+/// disabled. The rest of the sequence keeps its existing pacing; no second delay is added between messages. A delayed
+/// attempt is held in <see cref="delayed"/> (one per guest), shown as <see cref="GreetingProgress.Queued"/>, and started
+/// by <see cref="Tick"/> (called every framework update, never blocking) once due — after re-checking that the guest
+/// is still present, not yet greeted, and that the greeting mode is unchanged; the normal start path then re-runs every
+/// eligibility check (Greeter enabled, Auto Greet, VIP record still enabled, VIP module enabled for VIP Only, …). It
+/// is dropped early when the guest leaves, the opening ends or a new one opens (Pause/Close/venue switch), the venue
+/// resets, or — for VIP Only attempts — the VIP module is disabled. The due time is fixed when the attempt is
+/// scheduled, so editing the delay affects only later arrivals. A delay of 0 starts the greeting immediately, exactly
+/// as before 0.3.15.</para></summary>
+public sealed class GreetingCoordinator(Func<GuestIdentity, bool> isGreeted, GreeterService greeter, VipOrchestrationService vip, ChatCommandService chat, Action<string>? logDecision = null, IClock? clock = null, Func<GuestIdentity, bool>? isPresent = null)
 {
+    private readonly IClock timeSource = clock ?? new SystemClock();
+    private readonly Dictionary<string, DelayedGreeting> delayed = new(StringComparer.Ordinal);
+    private long delayedSequence;
     private readonly Dictionary<string, VipRecord> awaitingPublic = new(StringComparer.Ordinal);
     private readonly HashSet<string> awaitingVipHandoff = new(StringComparer.Ordinal);
     private CancellationTokenSource contextCancellation = new();
@@ -574,7 +640,44 @@ public sealed class GreetingCoordinator(Func<GuestIdentity, bool> isGreeted, Gre
     public bool IsVipOnlyMode => isVipOnlyMode();
 
     public void Attach() => greeter.GreetingReadyToFinalize += OnGreetingReadyToFinalize;
-    public void ResetForVenue() { contextCancellation.Cancel(); contextCancellation.Dispose(); contextCancellation = new(); awaitingPublic.Clear(); awaitingVipHandoff.Clear(); CancelVipOnlyWork(); }
+    public void ResetForVenue() { contextCancellation.Cancel(); contextCancellation.Dispose(); contextCancellation = new(); awaitingPublic.Clear(); awaitingVipHandoff.Clear(); CancelDelayed("venue reset"); CancelVipOnlyWork(); }
+
+    /// <summary>Number of greeting attempts currently waiting out the greeting delay (diagnostics and tests).</summary>
+    public int DelayedCount => delayed.Count;
+
+    /// <summary>Starts every delayed greeting whose delay has elapsed, oldest first. Called once per framework update
+    /// by the composition root (independently of which modules are enabled, so VIP Only Mode works with the Greeter
+    /// module off); it never blocks or waits. Each due attempt is re-checked before anything is sent: the guest must
+    /// still be present and not greeted, and the opening's greeting mode (normal / VIP Only) must be the one the attempt
+    /// was scheduled under. It then goes through the same start path an undelayed attempt uses, which re-runs every
+    /// other eligibility check.</summary>
+    public void Tick()
+    {
+        if (delayed.Count == 0) return;
+        var now = timeSource.UtcNow;
+        foreach (var entry in delayed.Values.Where(x => x.DueAt <= now).OrderBy(x => x.DueAt).ThenBy(x => x.Sequence).ToArray())
+        {
+            if (!delayed.Remove(entry.Guest.Key)) continue;
+            if (entry.VipOnly != IsVipOnlyMode) { logDecision?.Invoke($"{entry.Source}: {entry.Guest.Key} delayed greeting dropped — the greeting mode changed during the delay."); continue; }
+            if (!(isPresent?.Invoke(entry.Guest) ?? true)) { logDecision?.Invoke($"{entry.Source}: {entry.Guest.Key} delayed greeting dropped — no longer present when the delay elapsed."); continue; }
+            logDecision?.Invoke($"{entry.Source}: {entry.Guest.Key} greeting delay elapsed — starting the greeting.");
+            StartGreeting(entry.Guest, entry.Source);
+        }
+    }
+
+    /// <summary>Drops a single guest's delayed attempt (the guest left before the delay elapsed). Work already
+    /// started is unaffected — Greeter's own presence re-check handles that, as before.</summary>
+    public void CancelDelayed(GuestIdentity guest, string reason)
+    {
+        if (delayed.Remove(guest.Key)) logDecision?.Invoke($"{guest.Key} delayed greeting cancelled — {reason}.");
+    }
+
+    private void CancelDelayed(string reason)
+    {
+        if (delayed.Count == 0) return;
+        logDecision?.Invoke($"{delayed.Count} delayed greeting(s) cancelled — {reason}.");
+        delayed.Clear();
+    }
 
     /// <summary>Connects VIP Only Mode to Attendance's session lifecycle. Reads the active opening's mode from
     /// <see cref="AttendanceService.VipOnlyMode"/> (session-local, never persisted), records a VIP Only greeting as
@@ -590,13 +693,15 @@ public sealed class GreetingCoordinator(Func<GuestIdentity, bool> isGreeted, Gre
         markGreeted = guest => attendance.MarkGreeted(guest, true);
         attendance.SessionOpened += () =>
         {
+            CancelDelayed("a new opening started");
             CancelVipOnlyWork();
             if (!attendance.VipOnlyMode) return;
             contextCancellation.Cancel(); contextCancellation.Dispose(); contextCancellation = new(); awaitingPublic.Clear(); awaitingVipHandoff.Clear();
             greeter.CancelAllPending();
             logDecision?.Invoke("VIP Only Mode opening started — ordinary greetings are bypassed for this opening.");
         };
-        attendance.SessionEnded += CancelVipOnlyWork;
+        attendance.SessionEnded += () => { CancelDelayed("the opening ended"); CancelVipOnlyWork(); };
+        attendance.GuestDeparted += guest => CancelDelayed(guest, "the guest left before the greeting delay elapsed");
     }
 
     /// <summary>Whether a manual Greet is offered for <paramref name="guest"/>: always in normal mode; in VIP Only
@@ -619,8 +724,56 @@ public sealed class GreetingCoordinator(Func<GuestIdentity, bool> isGreeted, Gre
     /// a greeting attempt was actually started (for a VIP guest with a non-empty custom tell this means "the tell
     /// was submitted," not yet "Greeter accepted the guest" — that confirmation arrives asynchronously; false covers
     /// "already greeted," "Auto Greet disabled," "already queued," "Greeter disabled," "no active preset," etc. —
-    /// see <see cref="GreeterService.QueueGreeting"/>'s own <c>logDecision</c> output for the exact reason).</summary>
+    /// see <see cref="GreeterService.QueueGreeting"/>'s own <c>logDecision</c> output for the exact reason).
+    /// <b>0.3.15:</b> with a nonzero <see cref="GreeterSettings.GreetDelaySeconds"/> the attempt is first checked for
+    /// eligibility (same rules, nothing sent) and then held until the delay elapses — see the type-level remark and
+    /// <see cref="Tick"/>; true then means "scheduled." A guest already waiting, queued or in progress is never
+    /// scheduled a second time.</summary>
     public bool TryGreet(GuestIdentity guest, GreetingSource source)
+    {
+        if (isGreeted(guest)) { logDecision?.Invoke($"{source}: {guest.Key} skipped — already greeted."); return false; }
+        if (delayed.ContainsKey(guest.Key)) { logDecision?.Invoke($"{source}: {guest.Key} skipped — already waiting out the greeting delay."); return false; }
+        var delaySeconds = GreeterSettings.ClampGreetDelay(greeter.Settings.GreetDelaySeconds);
+        if (delaySeconds == 0) return StartGreeting(guest, source);
+        var vipOnly = IsVipOnlyMode;
+        if (!CanScheduleDelayed(guest, source, vipOnly, out var reason)) { logDecision?.Invoke($"{source}: {guest.Key} skipped — {reason}."); return false; }
+        var dueAt = timeSource.UtcNow.AddSeconds(delaySeconds);
+        delayed[guest.Key] = new(guest, source, dueAt, vipOnly, ++delayedSequence);
+        logDecision?.Invoke($"{source}: {guest.Key} greeting scheduled after the {delaySeconds} s greeting delay{(vipOnly ? " (VIP Only Mode)" : "")}.");
+        return true;
+    }
+
+    /// <summary>The checks <see cref="StartGreeting"/> would make, without sending or queuing anything — so a guest
+    /// who could not be greeted anyway is refused now instead of showing as Queued for the whole delay. Everything is
+    /// checked again when the delay elapses.</summary>
+    private bool CanScheduleDelayed(GuestIdentity guest, GreetingSource source, bool vipOnly, out string reason)
+    {
+        reason = "";
+        if (GetProgress(guest) != GreetingProgress.None) { reason = "a greeting for this guest is already queued or in progress"; return false; }
+        var record = vip.TryFindEnabledVip(guest);
+        if (vipOnly)
+        {
+            if (!vipModuleEnabled) { reason = "VIP Only Mode is active but the VIP module is disabled"; return false; }
+            if (record is null) { reason = "VIP Only Mode: not an enabled VIP for this venue (ordinary Greeter bypassed)"; return false; }
+            if (string.IsNullOrWhiteSpace(record.CustomTell) && string.IsNullOrWhiteSpace(record.PublicAnnouncement)) { reason = "VIP Only Mode: this VIP has no custom tell or public announcement configured"; return false; }
+            return true;
+        }
+        if (record is not null)
+        {
+            // A VIP with a private tell is sent that tell regardless of Greeter's own state (unchanged behavior); a VIP
+            // without one goes straight to Greeter, so Greeter must be able to take them.
+            if (!string.IsNullOrWhiteSpace(record.CustomTell)) return true;
+            if (!greeter.CanQueueGreeting(guest, out var vipGreeterReason)) { reason = $"VIP handoff to Greeter would not queue ({vipGreeterReason})"; return false; }
+            return true;
+        }
+        if (source == GreetingSource.AutomaticArrival && !greeter.Settings.AutoGreetEnabled) { reason = "Auto Greet First Visit Tonight is disabled"; return false; }
+        if (!greeter.CanQueueGreeting(guest, out var greeterReason)) { reason = greeterReason; return false; }
+        return true;
+    }
+
+    /// <summary>Starts the greeting now — the whole of <see cref="TryGreet"/> before 0.3.15, unchanged; reached
+    /// directly when the delay is 0, or from <see cref="Tick"/> once the delay has elapsed.</summary>
+    private bool StartGreeting(GuestIdentity guest, GreetingSource source)
     {
         if (isGreeted(guest)) { logDecision?.Invoke($"{source}: {guest.Key} skipped — already greeted."); return false; }
         if (IsVipOnlyMode) return TryGreetVipOnly(guest, source);
@@ -710,6 +863,13 @@ public sealed class GreetingCoordinator(Func<GuestIdentity, bool> isGreeted, Gre
     {
         vipOnlyCancellation.Cancel(); vipOnlyCancellation.Dispose(); vipOnlyCancellation = new();
         vipOnlyInFlight.Clear(); vipOnlyGeneration++;
+        // VIP Only attempts still waiting out the greeting delay belong to the work being cancelled (e.g. the VIP
+        // module was just disabled); normal-mode delayed attempts are left alone here.
+        foreach (var key in delayed.Where(x => x.Value.VipOnly).Select(x => x.Key).ToArray())
+        {
+            delayed.Remove(key);
+            logDecision?.Invoke($"{key} delayed VIP Only greeting cancelled.");
+        }
     }
 
     /// <summary>The real acceptance gate for the VIP recognition tell — the exact live-verified bug this exists to
@@ -759,7 +919,9 @@ public sealed class GreetingCoordinator(Func<GuestIdentity, bool> isGreeted, Gre
     /// greeted-state authority. A VIP recognition tell awaiting its own dispatch confirmation (before Greeter even
     /// knows about the guest) reports <see cref="GreetingProgress.Queued"/> so the operator never sees a false
     /// "Not Greeted"/actionable row during that brief window.</summary>
-    public GreetingProgress GetProgress(GuestIdentity guest) => awaitingVipHandoff.Contains(guest.Key) || vipOnlyInFlight.Contains(guest.Key) ? GreetingProgress.Queued : greeter.GetProgress(guest);
+    public GreetingProgress GetProgress(GuestIdentity guest) => delayed.ContainsKey(guest.Key) || awaitingVipHandoff.Contains(guest.Key) || vipOnlyInFlight.Contains(guest.Key) ? GreetingProgress.Queued : greeter.GetProgress(guest);
+
+    private sealed record DelayedGreeting(GuestIdentity Guest, GreetingSource Source, DateTimeOffset DueAt, bool VipOnly, long Sequence);
 }
 
 public sealed class AttendanceModule(AttendanceService attendance, PresenceService presence, VenueProfileService profiles, Action? draw = null, Action? drawSettings = null) : IVenueModule
@@ -792,7 +954,7 @@ public sealed class GreeterModule(GreeterService greeter, VenueProfileService pr
     {
         greeter.ResetForVenue();
         greeter.AttachVenue(c.VenueId);
-        greeter.Configure(profiles.GetModuleConfig(c.VenueId, Descriptor.Id, 1, () => new GreeterSettings()));
+        greeter.Configure(profiles.GetModuleConfig(c.VenueId, Descriptor.Id, GreeterSettings.SchemaVersion, () => new GreeterSettings()));
         return Task.CompletedTask;
     }
     public void Tick(DateTimeOffset now) => greeter.Tick();

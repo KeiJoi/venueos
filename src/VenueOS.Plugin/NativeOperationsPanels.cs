@@ -461,6 +461,7 @@ internal sealed class AttendanceOperatorPanel(AttendanceService attendance, Venu
 
 internal sealed class GreeterOperatorPanel(GreeterService greeter, VenueProfileService venues, AttendanceService attendance)
 {
+    private readonly GreeterSettingsEditor settingsEditor = new(greeter, venues);
     private long? editingPresetId;
     private string editName = "", editLine1 = "", editLine2 = "", editLine3 = "", editCommand = "";
     private string presetSearch = "";
@@ -482,8 +483,7 @@ internal sealed class GreeterOperatorPanel(GreeterService greeter, VenueProfileS
             if (slot > 1) ImGui.SameLine(0, 8);
             if (Hotbar.Slot(theme, $"dj-{slot}", $"DJ {slot}", name, presetId is not null && presetId == greeter.ActivePresetId, new Vector2(150, 56)) && presetId is not null)
             {
-                greeter.SelectPreset(presetId);
-                Save(greeter.Settings with { ActivePresetId = presetId });
+                settingsEditor.SetActivePreset(venues.Current.Id, presetId);
             }
             if (presetId is null) UiKit.Tooltip("Assign a preset in Settings → Greeter → Hotbar Slot Assignments.");
         }
@@ -510,15 +510,21 @@ internal sealed class GreeterOperatorPanel(GreeterService greeter, VenueProfileS
 
         UiKit.BeginSectionCard("greeter-behavior", theme, "Behavior");
         var autoGreet = settings.AutoGreetEnabled;
-        if (UiKit.Toggle(theme, "Auto Greet First Visit Tonight", ref autoGreet)) Save(greeter.Settings with { AutoGreetEnabled = autoGreet });
+        if (UiKit.Toggle(theme, "Auto Greet First Visit Tonight", ref autoGreet)) settingsEditor.SetAutoGreetEnabled(venues.Current.Id, autoGreet);
         ImGui.PushStyleColor(ImGuiCol.Text, UiKit.Color(theme.Tokens.TextSecondary));
         ImGui.TextWrapped("Automatically queues the active preset's greeting the first time each guest is seen this calendar night. Repeat arrivals the same night are never auto-greeted again; VIPs are always greeted on arrival regardless of this setting.");
         ImGui.PopStyleColor();
         ImGui.Spacing();
         var enabled = settings.Enabled;
-        if (UiKit.Toggle(theme, "Greeter enabled", ref enabled)) Save(greeter.Settings with { Enabled = enabled });
+        if (UiKit.Toggle(theme, "Greeter enabled", ref enabled)) settingsEditor.SetEnabled(venues.Current.Id, enabled);
+        // Reads the live service value every frame and writes through GreeterSettingsEditor, which applies the change
+        // to the running Greeter before persisting it (0.3.15 fix: this used to persist only, so the field snapped
+        // back to the value loaded at venue load and the greeting engine never saw the change).
         var delay = settings.GreetDelaySeconds;
-        if (Forms.NumericField(theme, "Delay before first line (seconds)", ref delay, 1, 0, 20)) Save(greeter.Settings with { GreetDelaySeconds = delay });
+        if (Forms.NumericField(theme, "Greeting delay (seconds)", ref delay, 1, GreeterSettings.MinGreetDelaySeconds, GreeterSettings.MaxGreetDelaySeconds)) settingsEditor.SetGreetDelaySeconds(venues.Current.Id, delay);
+        ImGui.PushStyleColor(ImGuiCol.Text, UiKit.Color(theme.Tokens.TextSecondary));
+        ImGui.TextWrapped($"How long to wait after a guest arrives (or Greet is pressed) before their first greeting message is sent: the Greeter preset's first line, or a VIP's private tell. Also applies to VIP Only Mode. 0 = send right away. Range {GreeterSettings.MinGreetDelaySeconds}–{GreeterSettings.MaxGreetDelaySeconds} s.");
+        ImGui.PopStyleColor();
         UiKit.EndSectionCard();
 
         ImGui.Spacing();
@@ -581,7 +587,6 @@ internal sealed class GreeterOperatorPanel(GreeterService greeter, VenueProfileS
         confirmDialog.Draw(theme);
     }
 
-    private void Save(GreeterSettings settings) => venues.SaveModuleConfig(venues.Current.Id, "core.greeter", 1, settings);
 }
 
 internal sealed class VipOperatorPanel(VipOrchestrationService vip, VenueProfileService venues, ITargetedPlayerProvider? targetProvider = null)

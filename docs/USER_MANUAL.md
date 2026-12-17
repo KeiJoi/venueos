@@ -1,6 +1,6 @@
 # VenueOS User Manual
 
-**Current version:** 0.3.14
+**Current version:** 0.3.15
 **What it is:** VenueOS is a Dalamud plugin for Final Fantasy XIV — a single tablet-style operations console for running an in-game venue: attendance tracking, automatic guest greeting, VIP recognition, promotional shout routes, Party Finder recruitment, live host trivia, Bingo, raffles, tournament brackets, block-letter text composition, timed giveaways, extended macros, and manual Shout announcements.
 **Supported environment:** Windows FFXIV with Dalamud installed (API level 15). VenueOS is unofficial, third-party, and not affiliated with Square Enix or the Dalamud/XIVLauncher project.
 
@@ -310,9 +310,17 @@ Each preset has:
 
 `<name>` in any line or the command is replaced with the guest's character name. Save with **Save New Preset** or **Update Preset**.
 
+### Settings (Settings → Modules → Greeter → Behavior)
+
+- **Auto Greet First Visit Tonight** — automatically greet a guest's first genuine arrival. Doesn't affect VIPs or the manual **Greet** button.
+- **Greeter enabled** — turn the Greeter preset messages on or off.
+- **Greeting delay (seconds)** — default **0**, range **0–20**. How long VenueOS waits after a guest arrives (or you press **Greet**) before sending their first greeting message. That's the preset's first line, or for a VIP with a private tell, that tell. The wait happens once, before the first message; the rest of the greeting keeps its usual pacing (preset lines about 2 seconds apart). **0** sends right away. The same delay applies in [VIP Only Mode](#vip-only-mode), even with Greeter turned off. Changing it affects guests who arrive afterwards, not one already waiting.
+
+While a greeting is waiting, the guest shows as **Queued** in Attendance → Visitors. When the wait ends, VenueOS checks again: if the guest has left, is already greeted, or no longer qualifies (for example Greeter was turned off or Auto Greet was switched off), nothing is sent.
+
 ### Notes
 
-There's no dedicated Stop/Cancel button — marking a guest greeted (manually) cancels their queued greeting, and switching venues cancels everything pending for that venue.
+There's no dedicated Stop/Cancel button — marking a guest greeted (manually) cancels their queued greeting, and switching venues cancels everything pending for that venue. A greeting still waiting out the delay is also cancelled if the guest leaves or the opening is paused or closed.
 
 A successful greeting is what marks the guest "Greeted" in Attendance. If a `/tell` fails to send at the chat-transport level, the attempt is dropped and the guest stays eligible to be greeted again; VenueOS has no special detection for "recipient is offline/has you blocked" beyond that.
 
@@ -350,7 +358,9 @@ On a guest's arrival, VenueOS checks whether they match an enabled VIP record:
 - Once the Greeter sequence finishes, if a Public Announcement is set, it's sent to the chosen channel.
 - Non-VIPs (or disabled VIP records) just get the normal Greeter sequence.
 
-In a **VIP Only Mode** opening (Attendance → Live), the Greeter sequence is skipped: a VIP gets only their private tell and then their public announcement, and non-VIPs get nothing. See [VIP Only Mode](#vip-only-mode).
+If a **Greeting delay** is set (Settings → Modules → Greeter), VenueOS waits that long before the first of these messages; nothing extra is added between them.
+
+In a **VIP Only Mode** opening (Attendance → Live), the Greeter sequence is skipped: a VIP gets only their private tell and then their public announcement, and non-VIPs get nothing. The Greeting delay still applies, even with Greeter turned off. See [VIP Only Mode](#vip-only-mode).
 
 VIP records are usable for any "recognize this person specially" workflow you want — regular VIPs, staff, DJs, whatever fits your venue; VenueOS doesn't prescribe how you use them. VIP records are per-venue.
 

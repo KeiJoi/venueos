@@ -84,6 +84,9 @@ public sealed class Plugin : IDalamudPlugin
     // IsActive signal (SessionPresentationGateService.CanRenderShoutRunnerUi's exception), so it's promoted to a
     // field like every other service Draw() reads, rather than staying a constructor-local var.
     private readonly VenueOS.Modules.Operations.ShoutRunner.ShoutRunnerService shoutRunnerServiceRef;
+    // Ticked every framework update (see Update) so a greeting waiting out the Greeter delay starts on time whichever
+    // modules are enabled — VIP Only Mode must honor the delay even with the Greeter module off (0.3.15).
+    private readonly GreetingCoordinator greetingCoordinator;
     private readonly VenueOS.Services.SessionPresentationGateService sessionGate;
     // Reliability hardening (Party Finder refresh forensic pass): promoted to a field, and the chat subscription
     // below is wired through a named method rather than an inline lambda, specifically so Dispose can unsubscribe
@@ -158,7 +161,8 @@ public sealed class Plugin : IDalamudPlugin
         // announcement) — used by the ONE automatic-arrival trigger below (AttendanceService.AutomaticGreetingEligible,
         // for VIP and non-VIP guests alike) and Attendance's manual "Greet" action. See GreetingCoordinator's
         // and VipOrchestrationService's type-level doc comments for exactly what this replaces and why.
-        var coordinator = new GreetingCoordinator(guest => attendanceService.IsGreeted(guest), greeterService, vipService, chat, msg => Log.Debug($"[Greeting] {msg}"));
+        var coordinator = new GreetingCoordinator(guest => attendanceService.IsGreeted(guest), greeterService, vipService, chat, msg => Log.Debug($"[Greeting] {msg}"), clock, guest => presence.IsPresent(guest));
+        greetingCoordinator = coordinator;
         // VIP Only Mode (0.3.11): the coordinator reads the active opening's session-local greeting mode and follows
         // its open/end lifecycle — see GreetingCoordinator.AttachSession.
         coordinator.AttachSession(attendanceService);
@@ -324,7 +328,7 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary>Opens the main tablet if it's closed and focuses it either way — the same behavior `/venueos`
     /// provides, reused by a detached module window's Settings gear so it never opens a second tablet.</summary>
     private void RequestOpenAndFocusTablet() { open = true; focusRequested = true; }
-    private void Update(IFramework framework) { presence.Tick(attendance.Policy, ObjectTable.LocalPlayer?.Position); scheduler.Tick(); chat.TickAsync().GetAwaiter().GetResult(); modules.Tick(DateTimeOffset.UtcNow); }
+    private void Update(IFramework framework) { presence.Tick(attendance.Policy, ObjectTable.LocalPlayer?.Position); scheduler.Tick(); chat.TickAsync().GetAwaiter().GetResult(); greetingCoordinator.Tick(); modules.Tick(DateTimeOffset.UtcNow); }
 
     /// <summary>Donor parity (<c>VenueTrackerService.OnFirstVisitTonightDetected</c>'s local-player check): the
     /// operator's own character is still tracked/counted like any other guest, but is excluded from Auto Greet so

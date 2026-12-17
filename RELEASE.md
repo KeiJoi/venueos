@@ -1,6 +1,33 @@
-# VenueOS 0.3.14 release
+# VenueOS 0.3.15 release
 
 VenueOS uses semantic versioning. `0.1.0` was the first pre-1.0 operational release; breaking persistence or protocol changes require a documented migration and a minor-version increase until 1.0.
+
+## 0.3.15 — Greeter & VIP Delay Fix
+
+A focused bug-fix release. Automated validation is complete (full suite 1688 / 1688 in Debug and in Release, Debug and Release builds with 0 warnings / 0 errors; 8 deliberate regressions tried against the new tests, 7 caught and the 8th behavior-equivalent; see `docs/GREETER_DELAY_FIX.md`). **Live QA: pending.** The developer did not run anything inside FFXIV; the fix has not yet been tested in game.
+
+### Fixed
+
+- **Greeter Delay setting.** Settings → Modules → Greeter → **Greeting delay (seconds)** stayed at 0 whatever you did: **+**, **−** and typed values all snapped back. Cause: the Settings panel saved the new value to the venue profile but never applied it to the running Greeter, and it re-reads the running Greeter's value every frame. The panel now writes through one path (`GreeterSettingsEditor`) that applies the value to the running Greeter first and then saves exactly that value. The **Auto Greet First Visit Tonight** and **Greeter enabled** toggles in the same card had the same cause and are fixed the same way.
+- **The Delay now controls when greetings are sent.** It is how long VenueOS waits after a guest becomes eligible (a genuine arrival, or **Greet** in Attendance → Visitors) before the guest's first greeting message. It is applied once, by `GreetingCoordinator`, before the first message on every path:
+  - ordinary guest: delay → Greeter preset lines (2 s apart, as before);
+  - VIP, normal mode: delay → VIP private tell → Greeter lines → VIP `/shout` or `/yell` (order unchanged, no second delay between messages);
+  - **VIP Only Mode:** delay → VIP private tell → public announcement, **even when Greeter is disabled** (the coordinator is ticked every framework update, whatever modules are enabled).
+  Before 0.3.15 the value was applied by Greeter when it started a guest, so a VIP's private tell went out immediately and VIP Only Mode never waited.
+- **Waiting greetings are checked again and cancelled safely.** Nothing blocks the game: a waiting greeting is a timestamp checked on each framework update. When it is due, VenueOS checks again that the guest is present, not greeted and that the greeting mode is unchanged, and then all the usual rules run again (Greeter enabled, Auto Greet, active preset, VIP record enabled, VIP module enabled). It is cancelled when the guest leaves, when the opening is paused, closed or replaced, on a venue switch, and (VIP Only) when the VIP module is disabled. Only one greeting can be waiting or in progress per guest. Changing the delay affects later arrivals only.
+
+### Delay value
+
+Seconds, range **0–20** (the existing range). 0 = no extra wait, not "greeting off." Values outside the range are clamped when entered; a stored value outside it is not rewritten on load, only clamped where it is used.
+
+### Compatibility
+
+- Existing venue settings are preserved; the saved format is unchanged (`core.greeter` schema 1).
+- Attendance remains the single greeted-state authority; arrival rules (seeding, once per opening) are unchanged.
+- Delay 0 (the default and, in practice, every installation's effective value until now) behaves exactly as 0.3.14.
+- ShoutRunner, including native World Visit and Data Center travel, is unchanged.
+
+Report: `docs/GREETER_DELAY_FIX.md`.
 
 ## 0.3.14 — ShoutRunner Native World Visit & Data Center Travel
 

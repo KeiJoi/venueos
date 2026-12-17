@@ -2,6 +2,14 @@
 
 A short summary of each VenueOS release. Detailed notes are in `RELEASE.md`, and full investigation reports are under `docs/`. Dates are release dates (UTC). Entries before 0.3.10 were reconstructed from the repository's tags, GitHub Releases, `RELEASE.md` and release commits.
 
+## 0.3.15 — 2026-12-16
+
+- **Greeter:** the greeting **Delay** setting (Settings → Modules → Greeter) can be changed again. Before, **+**, **−** and typing a number all snapped back to 0 because the change was saved but never applied, and greetings never used it. **Auto Greet First Visit Tonight** and **Greeter enabled**, in the same card, had the same problem and now apply right away too.
+- **Greeter and VIP:** the Delay is how long VenueOS waits after a guest arrives (or you press **Greet**) before sending their first greeting message: the Greeter preset's first line, or a VIP's private tell. It is applied once, before the first message, and the rest of the greeting keeps its usual pacing. The range is 0–20 seconds; 0 sends right away, as before.
+- **VIP Only Mode:** VIP greetings now wait for the Delay too, even with Greeter turned off.
+- **Greeter and VIP:** a greeting that is still waiting is checked again before anything is sent. It is cancelled if the guest leaves, is marked greeted, or no longer qualifies, if the opening is paused or closed, or if you switch venues. A guest never has more than one greeting waiting.
+- Your existing settings are kept. ShoutRunner is unchanged.
+
 ## 0.3.14 — 2026-11-22
 
 - **ShoutRunner:** travels with VenueOS's own World Visit and no longer uses Lifestream, so you don't need Lifestream installed for ShoutRunner. It picks the World by name in the World Visit window and presses OK only when the dialog reads exactly "Travel to <World>?" for the World it wants. It never logs you out or sends you home.

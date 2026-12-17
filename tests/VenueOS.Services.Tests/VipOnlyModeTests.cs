@@ -378,14 +378,30 @@ public sealed class VipOnlyModeTests
 
     [Fact] public async Task Starting_a_vip_only_opening_drops_ordinary_greetings_left_over_from_the_previous_opening()
     {
-        using var rig = new Rig(delaySeconds: 30);
+        // 0.3.15: the greeting delay now lives in GreetingCoordinator (before Greeter is handed the guest), so the
+        // leftover Greeter work here is a started job whose first line is submitted but not yet confirmed sent.
+        using var rig = new Rig();
         rig.Start(vipOnly: false);
         rig.Arrive(Player("Mair", "Balmung"));
-        rig.Greeter.Tick(); // Mair's greeting has started (waiting on its 30 s delay)
+        rig.Greeter.Tick(); // Mair's greeting has started; its first line is waiting on the chat transport
         Assert.Equal(1, rig.Greeter.PendingCount);
         rig.Attendance.CloseSession(rig.Clock.UtcNow);
         rig.Start(vipOnly: true);
         Assert.Equal(0, rig.Greeter.PendingCount);
+        rig.Clock.Advance(60);
+        await rig.Pump(6);
+        Assert.Empty(rig.Sent);
+    }
+
+    [Fact] public async Task Starting_a_vip_only_opening_drops_ordinary_greetings_still_waiting_out_the_greeting_delay()
+    {
+        using var rig = new Rig(delaySeconds: 30);
+        rig.Start(vipOnly: false);
+        rig.Arrive(Player("Mair", "Balmung"));
+        Assert.Equal(1, rig.Coordinator.DelayedCount);
+        rig.Attendance.CloseSession(rig.Clock.UtcNow);
+        rig.Start(vipOnly: true);
+        Assert.Equal(0, rig.Coordinator.DelayedCount);
         rig.Clock.Advance(60);
         await rig.Pump(6);
         Assert.Empty(rig.Sent);
@@ -610,7 +626,7 @@ public sealed class VipOnlyModeTests
             Greeter.Configure(new GreeterSettings(AutoGreetEnabled: autoGreetEnabled, GreetDelaySeconds: delaySeconds, Enabled: greeterEnabled, ActivePresetId: presetId));
             Attendance = new AttendanceService(Presence, Db, Clock, greeter: Greeter); attendanceRef = Attendance;
             Attendance.AttachVenue(Venue); Attendance.Attach();
-            Coordinator = new GreetingCoordinator(g => Attendance.IsGreeted(g), Greeter, Vip, Chat);
+            Coordinator = new GreetingCoordinator(g => Attendance.IsGreeted(g), Greeter, Vip, Chat, clock: Clock, isPresent: g => Presence.IsPresent(g));
             Coordinator.Attach(); Coordinator.AttachSession(Attendance);
             Attendance.AutomaticGreetingEligible += g => Coordinator.TryGreet(g, GreetingSource.AutomaticArrival);
             Attendance.SessionOpened += () => Presence.ResetKnownPresence();
@@ -620,7 +636,7 @@ public sealed class VipOnlyModeTests
         public void Start(bool vipOnly) { Clock.Advance(1); Attendance.StartSession(false, PresenceAreaMode.FollowOperator, Clock.UtcNow, vipOnly); Presence.Tick(new(null, null, null)); }
         /// <summary>Sets who is present and runs one presence scan — arrivals and departures are the diff.</summary>
         public void Arrive(params PlayerSnapshot[] players) { Provider.Items = players; Clock.Advance(1); Presence.Tick(new(null, null, null)); }
-        public async Task Pump(int count) { for (var i = 0; i < count; i++) { Greeter.Tick(); await Chat.TickAsync(); Clock.Advance(1); } }
+        public async Task Pump(int count) { for (var i = 0; i < count; i++) { Coordinator.Tick(); Greeter.Tick(); await Chat.TickAsync(); Clock.Advance(1); } }
         public void Dispose() => Db.Dispose();
     }
 
