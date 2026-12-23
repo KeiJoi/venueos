@@ -1,6 +1,6 @@
 # Module Launcher & Window Management
 
-**Status: LIVE QA PASSED.** Released as part of VenueOS 0.3.7.
+**Status: LIVE QA PASSED.** Released as part of VenueOS 0.3.7. The toggle hotkey and Shift-click added in 0.3.16 are described in `LAUNCHER_HOTKEY_AND_SHIFT_CLICK.md`.
 
 Implementation report for the Module Launcher + shared module window presentation-state pass, built against the
 approved plan (`piped-stargazing-starlight.md`).

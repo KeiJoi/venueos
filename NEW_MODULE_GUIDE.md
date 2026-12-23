@@ -130,7 +130,7 @@ Settings → Modules (`src/VenueOS.Plugin/Shell/ModulesSettingsPage.cs`) lists e
 UiKit.SafeDraw(theme, diagnostics, module.Descriptor.Id, module.DrawSettings);
 ```
 
-**`ModulesSettingsPage` has zero field-level knowledge of any module's configuration.** A module contributes its Settings surface purely by implementing `IVenueModule.DrawSettings()` — there is no separate "Settings page class" to write or register anywhere. `SettingsScreen.FocusModuleConfiguration(moduleId)` (called by a detached window's Settings gear, §19) jumps straight to this same view via `ModulesSettingsPage.OpenConfigure(moduleId)`.
+**`ModulesSettingsPage` has zero field-level knowledge of any module's configuration.** A module contributes its Settings surface purely by implementing `IVenueModule.DrawSettings()` — there is no separate "Settings page class" to write or register anywhere. `SettingsScreen.FocusModuleConfiguration(moduleId)` (called by a detached window's Settings gear, §19) jumps straight to this same view via `ModulesSettingsPage.OpenConfigure(moduleId)`. The Module Launcher's Shift-click goes there too, automatically for every module; one whose `HasDedicatedSettings` is false opens the Settings → Modules list instead.
 
 **Known legacy gap, MUST NOT be copied by a new module:** most existing modules' `DrawSettings()` just calls the same `draw` delegate as `Draw()` — they don't separate persistent configuration from live operation in their Settings view. This predates §9 being written down as a rule and is legacy debt, not precedent. **A new module's `DrawSettings()` MUST render only its persistent configuration** (server URL, credentials, defaults — §9), while `Draw()` renders live operational state and controls. `promotion.partyfinder` is the current reference example of doing this correctly (§21) — its `DrawSettings()` holds only Auto Refresh/Warning Message Override, with every recruitment-criteria field living in `Draw()`. If you find yourself about to write `DrawSettings() => Draw();`, stop and identify what in the module is actually persistent, rarely-changed configuration — nearly every module has *something* that qualifies (at minimum, whatever backend/credential fields it has). The only acceptable exception is a module that genuinely has zero persistent configuration to expose (rare) — document that reasoning inline rather than defaulting to the shortcut silently.
 
@@ -494,6 +494,7 @@ public interface IVenueModule : IAsyncDisposable
     void Tick(DateTimeOffset now);
     void Draw();
     void DrawSettings();
+    bool HasDedicatedSettings => true; // override with false only if DrawSettings() has nothing of its own to show
 }
 ```
 

@@ -128,5 +128,6 @@ public sealed class MairsEditorModule(Action? draw = null, Action? drawSettings 
     public void Tick(DateTimeOffset now) { }
     public void Draw() => draw?.Invoke();
     public void DrawSettings() => (drawSettings ?? draw)?.Invoke();
+    public bool HasDedicatedSettings => drawSettings is not null;
     public ValueTask DisposeAsync() => ValueTask.CompletedTask; // in-memory draft is intentionally preserved across disable/re-enable — nothing to release
 }

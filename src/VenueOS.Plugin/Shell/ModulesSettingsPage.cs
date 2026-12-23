@@ -18,6 +18,9 @@ internal sealed class ModulesSettingsPage(ModuleHost modules, DiagnosticsService
     /// window's Settings gear (and available for any future "configure this" entry point).</summary>
     public void OpenConfigure(string moduleId) => configuringModuleId = moduleId;
 
+    /// <summary>Returns to the module list, whichever module's detail view was open.</summary>
+    public void ShowList() => configuringModuleId = null;
+
     public void Draw(VenueTheme theme)
     {
         var configuring = configuringModuleId is null ? null : modules.Modules.FirstOrDefault(x => x.Descriptor.Id == configuringModuleId);

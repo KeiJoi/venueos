@@ -99,6 +99,7 @@ public sealed class ChangelogTests
 
         Assert.Equal(CsprojVersion("Version"), versions[0]);
         Assert.Equal(versions.OrderByDescending(v => Version.Parse(v)).ToArray(), versions);
+        Assert.Contains("0.3.15", versions);
         Assert.Contains("0.3.14", versions);
         Assert.Contains("0.3.13", versions);
         Assert.Contains("0.3.12", versions);
@@ -135,13 +136,13 @@ public sealed class ChangelogTests
     }
 
     [Fact]
-    public void Version_metadata_is_0_3_15()
+    public void Version_metadata_is_0_3_16()
     {
-        Assert.Equal("0.3.15", CsprojVersion("Version"));
-        Assert.Equal("0.3.15.0", CsprojVersion("AssemblyVersion"));
-        Assert.Equal("0.3.15.0", CsprojVersion("FileVersion"));
+        Assert.Equal("0.3.16", CsprojVersion("Version"));
+        Assert.Equal("0.3.16.0", CsprojVersion("AssemblyVersion"));
+        Assert.Equal("0.3.16.0", CsprojVersion("FileVersion"));
 
         using var manifest = JsonDocument.Parse(File.ReadAllText(RepoFile("src", "VenueOS.Plugin", "VenueOS.json")));
-        Assert.Equal("0.3.15.0", manifest.RootElement.GetProperty("AssemblyVersion").GetString());
+        Assert.Equal("0.3.16.0", manifest.RootElement.GetProperty("AssemblyVersion").GetString());
     }
 }

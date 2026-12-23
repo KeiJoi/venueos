@@ -35,13 +35,13 @@ internal sealed class SettingsScreen
     private readonly BundledDocumentScreen changelogScreen;
     private int activeCategory;
 
-    public SettingsScreen(VenueProfileService venues, ModuleHost modules, DiagnosticsService diagnostics, GlobalSettingsService globalSettings, VenueSwitchCoordinator switchCoordinator, BundledDocumentScreen changelogScreen)
+    public SettingsScreen(VenueProfileService venues, ModuleHost modules, DiagnosticsService diagnostics, GlobalSettingsService globalSettings, VenueSwitchCoordinator switchCoordinator, BundledDocumentScreen changelogScreen, LauncherHotkeyEditor launcherHotkeyEditor)
     {
         this.changelogScreen = changelogScreen;
         venuePage = new VenueSettingsPage(venues, switchCoordinator);
         appearancePage = new AppearanceSettingsPage(venues);
         modulesPage = new ModulesSettingsPage(modules, diagnostics, globalSettings, venues);
-        launcherPage = new LauncherSettingsPage(modules, globalSettings);
+        launcherPage = new LauncherSettingsPage(modules, globalSettings, launcherHotkeyEditor);
         generalPage = new GeneralSettingsPage(diagnostics, globalSettings);
         diagnosticsPage = new DiagnosticsSettingsPage(modules, diagnostics);
     }
@@ -54,6 +54,14 @@ internal sealed class SettingsScreen
     {
         activeCategory = Array.FindIndex(Categories, c => c.Id == "modules");
         modulesPage.OpenConfigure(moduleId);
+    }
+
+    /// <summary>Jumps to the Settings → Modules list — the Module Launcher's Shift-click destination for a module with
+    /// no settings of its own.</summary>
+    public void FocusModuleList()
+    {
+        activeCategory = Array.FindIndex(Categories, c => c.Id == "modules");
+        modulesPage.ShowList();
     }
 
     public void Draw(VenueTheme theme)

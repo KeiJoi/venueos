@@ -69,6 +69,17 @@ internal sealed class ModuleWindowManager(DiagnosticsService diagnostics, VenueS
         PersistTransition(moduleId);
     }
 
+    /// <summary>Opens the tablet on the module's own settings (Settings → Modules → module), or on the Settings →
+    /// Modules list for a module that has none. Navigation only: never touches the module, its window, or the venue.
+    /// A collapsed tablet is expanded, since it would otherwise show nothing but its header.</summary>
+    public void OpenModuleSettings(IVenueModule module)
+    {
+        requestOpenAndFocusTablet();
+        if (TabletState == ModulePresentationState.Collapsed) ExpandTablet();
+        shell.SelectSettings();
+        if (module.HasDedicatedSettings) settingsScreen.FocusModuleConfiguration(module.Descriptor.Id); else settingsScreen.FocusModuleList();
+    }
+
     /// <summary><paramref name="canRenderModule"/> is the 0.3.0 character-session presentation gate
     /// (<c>Plugin.cs</c>'s composed policy, ultimately <c>SessionPresentationGateService</c>) — a module whose
     /// window is open but not currently permitted to render (e.g. genuinely logged out, with no ShoutRunner

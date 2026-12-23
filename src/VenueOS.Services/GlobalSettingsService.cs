@@ -26,7 +26,9 @@ public sealed record GlobalSettings(
 /// does). <see cref="Width"/>/<see cref="Height"/> and <see cref="Scale"/> are independent controls — resizing the
 /// window never changes <see cref="Scale"/>, and changing <see cref="Scale"/> never changes the window's pixel
 /// dimensions. <see cref="ButtonsPerRow"/> is authoritative and independent of both: resizing changes available
-/// pixel space only, never the column count (see <c>LauncherLayout</c>).</summary>
+/// pixel space only, never the column count (see <c>LauncherLayout</c>). <see cref="ToggleHotkey"/> is null (unassigned)
+/// by default and is written only by <see cref="LauncherHotkeyService"/>, which checks it against FFXIV's keybinds
+/// first.</summary>
 public sealed record LauncherSettings(
     bool Enabled = true,
     float PositionX = 24, float PositionY = 24,
@@ -35,7 +37,8 @@ public sealed record LauncherSettings(
     int ButtonsPerRow = 6,
     bool Locked = true,
     IReadOnlyList<string>? ModuleOrder = null,
-    IReadOnlyDictionary<string, bool>? ShowOnLauncher = null);
+    IReadOnlyDictionary<string, bool>? ShowOnLauncher = null,
+    HotkeyBinding? ToggleHotkey = null);
 
 public interface IGlobalSettingsStore
 {

@@ -1,6 +1,32 @@
-# VenueOS 0.3.15 release
+# VenueOS 0.3.16 release
 
 VenueOS uses semantic versioning. `0.1.0` was the first pre-1.0 operational release; breaking persistence or protocol changes require a documented migration and a minor-version increase until 1.0.
+
+## 0.3.16 — Launcher Hotkey & Shift-Click Settings
+
+A launcher feature release. Automated validation is complete (full suite 1770 / 1770 in Debug and in Release, Debug and Release builds with 0 warnings / 0 errors; 10 / 10 deliberate regressions caught by the new tests). **Live QA: accepted by the owner** (2026-12-23), who tested the QA build in FFXIV and confirmed the launcher hotkey and the modifier-key behavior below. The released code is the code in that QA build; only documentation changed afterwards.
+
+### Added
+
+- **Launcher toggle hotkey** (Settings → Launcher; unassigned by default). Shows or hides the launcher without disabling it. Hidden is temporary: a reload, turning the launcher off and on, or clearing the hotkey shows it again.
+- **Conflict check against FFXIV's live keybinds.** A shortcut is refused if any keybind on the same key uses the same modifiers or fewer, because FFXIV ignores extra held modifiers. If the keybinds can't be read, nothing is accepted. The check runs again on every press, so a keybind added later pauses the hotkey. Shortcuts of other plugins, other programs and Windows can't be checked.
+- **Shift-click a launcher icon** to open that module's settings (Mair's Editor, which has none, opens Settings → Modules). Tooltips describe both clicks.
+
+### Changed
+
+- "Show launcher" is labelled **Enable launcher**.
+- `/venueos launcher` shows a launcher that is enabled but hidden by the hotkey, instead of disabling it.
+
+### Known limitation: FFXIV modifier keys (owner-accepted)
+
+FFXIV doesn't necessarily treat extra held modifiers as a different shortcut. With **Ctrl+F1** assigned to an action, pressing **Ctrl+Shift+F1** still runs that action. The owner reproduced this in the live game. VenueOS therefore refuses any launcher shortcut that would overlap an existing keybind this way. This is intended and is not to be loosened.
+
+### Compatibility
+
+- One new optional global setting; existing settings load unchanged. Normal launcher clicks, module lifecycle and venue settings are unchanged.
+- New Dalamud service used: `IKeyState`, read only. No hooks.
+
+Report: `docs/LAUNCHER_HOTKEY_AND_SHIFT_CLICK.md`.
 
 ## 0.3.15 — Greeter & VIP Delay Fix
 

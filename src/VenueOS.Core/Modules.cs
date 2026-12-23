@@ -22,6 +22,9 @@ public interface IVenueModule : IAsyncDisposable
     void Tick(DateTimeOffset now);
     void Draw();
     void DrawSettings();
+    /// <summary>False only for a module with nothing of its own to configure, whose <see cref="DrawSettings"/> just
+    /// repeats <see cref="Draw"/>. The launcher's Shift-click then opens Settings → Modules instead.</summary>
+    bool HasDedicatedSettings => true;
 }
 
 public sealed class ModuleContext(Action<string, Exception?> reportFailure)

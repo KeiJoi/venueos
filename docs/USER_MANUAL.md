@@ -1,6 +1,6 @@
 # VenueOS User Manual
 
-**Current version:** 0.3.15
+**Current version:** 0.3.16
 **What it is:** VenueOS is a Dalamud plugin for Final Fantasy XIV — a single tablet-style operations console for running an in-game venue: attendance tracking, automatic guest greeting, VIP recognition, promotional shout routes, Party Finder recruitment, live host trivia, Bingo, raffles, tournament brackets, block-letter text composition, timed giveaways, extended macros, and manual Shout announcements.
 **Supported environment:** Windows FFXIV with Dalamud installed (API level 15). VenueOS is unofficial, third-party, and not affiliated with Square Enix or the Dalamud/XIVLauncher project.
 
@@ -902,15 +902,32 @@ Every module can run either **embedded** (inside the main VenueOS tablet) or **d
 
 The Module Launcher is a small, separate hotbar window, independent of the main tablet — it can be open whether or not the tablet is. It shows one icon-only button per eligible module.
 
-- **Icon-only buttons.** Each button shows only the module's icon, keeping the launcher compact. Hover any button to see a tooltip with that module's full name.
+- **Icon-only buttons.** Each button shows only the module's icon, keeping the launcher compact. Hover any button to see a tooltip with that module's full name and what clicking it does.
 - **Show/hide per module.** Configure which modules appear on the launcher from **Settings → Launcher** — a module not shown here is simply skipped, everything else about it is unaffected.
 - **Launcher order.** Reorder launcher buttons independently of Home's own grid, from **Settings → Launcher**.
 - **Buttons Per Row** controls how many buttons appear before the launcher wraps to a new row — set it low for a tall, narrow vertical strip, or high for a wide horizontal bar. If the launcher window is narrower than the configured count actually needs, the row scrolls horizontally instead of silently changing the column count.
 - **Move / resize / lock.** While unlocked, drag the launcher anywhere and resize it like any other window. Lock it (the default) to prevent accidentally moving or resizing it later. Unlock/lock and **Reset Launcher Position** are both in **Settings → Launcher**.
 - **Persistence.** The launcher's position, size, lock state, button order, per-module visibility, and Buttons Per Row are all saved globally (not per-venue) and survive a plugin reload.
-- **`/venueos launcher`** toggles the launcher on/off directly from chat, without needing to open VenueOS itself.
+- **`/venueos launcher`** toggles the launcher on/off directly from chat, without needing to open VenueOS itself. If the launcher is on but hidden by its hotkey, the command shows it.
 
-Clicking a launcher button opens that module's window if it's closed, or brings it to front/restores it if it's already open, collapsed, or hidden.
+**Click** a launcher button to open that module's window if it's closed, or bring it to front/restore it if it's already open, collapsed, or hidden.
+
+**Shift-click** a launcher button to open that module's settings instead (Settings → Modules → the module). Either Shift key works, and the module's own window and whatever it's doing are left alone. Mair's Editor has no settings of its own, so Shift-clicking it opens the Settings → Modules list.
+
+### Launcher hotkey
+
+You can assign a keyboard shortcut that shows and hides the launcher. It's in **Settings → Launcher**, under **Enable launcher**; none is assigned to start with.
+
+1. Click **Assign Hotkey** (or **Change**).
+2. Hold the key or combination you want (Ctrl, Alt and Shift are supported), then let go to save it. Esc, **Cancel** or clicking elsewhere cancels.
+3. **Clear** removes the hotkey.
+
+- **FFXIV keybinds are protected.** If the shortcut would also trigger something in FFXIV, VenueOS refuses it and names the action when it can. If your keybinds can't be read at that moment, nothing is accepted.
+- **Extra modifier keys don't make a shortcut free.** FFXIV can run a keybind even when you hold more modifiers than it needs: with Ctrl+F1 assigned in game, Ctrl+Shift+F1 runs the same action. VenueOS refuses those combinations on purpose. If a shortcut is refused, pick a different key instead of adding another modifier.
+- **It's checked every time you press it.** Keybinds can change and can differ between characters. If FFXIV now uses the shortcut, only the FFXIV action happens, and Settings → Launcher shows that the hotkey is paused.
+- **What can't be checked:** shortcuts used by Windows, other programs or other plugins.
+- **Hiding is temporary.** The launcher stays enabled and is showing again after a reload. The hotkey does nothing while **Enable launcher** is off.
+- **It's ignored while you type**, in FFXIV chat or any text field, and while the HUD is hidden, in cutscenes and in group pose.
 
 ### Collapse and Minimize for detached module windows
 
@@ -931,9 +948,9 @@ The main VenueOS tablet itself can now also Collapse, the same way a detached mo
 
 | Scope | Examples |
 |---|---|
-| **Global** (shared by every venue) | Which modules are enabled/disabled, Auto Pop-Out preference, the Module Launcher's configuration (position, size, lock state, button order, per-module visibility, Buttons Per Row), every module window's (and the main tablet's) remembered position/size/Collapsed-or-Expanded state, the entire Mair's Editor question library |
+| **Global** (shared by every venue) | Which modules are enabled/disabled, Auto Pop-Out preference, the Module Launcher's configuration (position, size, lock state, button order, per-module visibility, Buttons Per Row, toggle hotkey), every module window's (and the main tablet's) remembered position/size/Collapsed-or-Expanded state, the entire Mair's Editor question library |
 | **Venue-specific** | ShoutRunner settings (and its recovery checkpoint for an interrupted run), Attendance settings and history (including each opening's own Venue Area Type), Greeter presets/hotbar, VIP roster, Party Finder recruitment criteria, Mair's Trivia connection settings and scoring defaults, Bingo room key and default game settings, Raffle connection settings/defaults/raffles, Brackets connection settings, Block Letters' default destination, Giveaways presets, Macro's macro library and hotbar configuration, Shouts' presets, its 15 slot assignments, and its Last Shout timestamp |
-| **Runtime-only** (does not survive a reload) | ShoutRunner's on-screen terminal history, Mair's Editor's Undo history, Mair's Trivia's/Bingo's/Raffle's/Brackets' reference to "which game/room/raffle/tournament is currently open" (though the game/room/raffle/tournament itself survives on its backend and can be resumed), Block Letters' composition text, Giveaways' in-progress timeline/roll board (including any Announce Winner channel/template touch-up made while a giveaway was running — see [Giveaways](#16-giveaways)), Macro's currently-running execution state, Shouts' in-progress send state (which line it's currently on) |
+| **Runtime-only** (does not survive a reload) | ShoutRunner's on-screen terminal history, Mair's Editor's Undo history, Mair's Trivia's/Bingo's/Raffle's/Brackets' reference to "which game/room/raffle/tournament is currently open" (though the game/room/raffle/tournament itself survives on its backend and can be resumed), Block Letters' composition text, Giveaways' in-progress timeline/roll board (including any Announce Winner channel/template touch-up made while a giveaway was running — see [Giveaways](#16-giveaways)), Macro's currently-running execution state, Shouts' in-progress send state (which line it's currently on), whether the Module Launcher is currently hidden by its hotkey |
 
 Disabling a module never erases its saved configuration — re-enabling it picks back up exactly where you left off.
 
@@ -945,7 +962,9 @@ Disabling a module never erases its saved configuration — re-enabling it picks
 
 **A module I expect is missing from Applications.** Check **Settings → Modules** — it's probably disabled.
 
-**The Module Launcher isn't showing up.** Run `/venueos launcher` to toggle it on, or check **Settings → Launcher**. If it was recently moved offscreen, use **Reset Launcher Position** there. A module missing from the launcher specifically (but present on Home) means it's hidden from the launcher in Settings → Launcher, not disabled.
+**The Module Launcher isn't showing up.** Run `/venueos launcher` to toggle it on, or check **Settings → Launcher**. You may have hidden it with its [hotkey](#launcher-hotkey). If it was recently moved offscreen, use **Reset Launcher Position** there. A module missing from the launcher specifically (but present on Home) means it's hidden from the launcher in Settings → Launcher, not disabled.
+
+**The launcher hotkey does nothing.** Look at **Settings → Launcher**: it says if the hotkey is paused because FFXIV now uses that key, or if the launcher is turned off. The hotkey is also ignored while you're typing.
 
 **A module's window seems to have vanished.** It's probably Minimized rather than closed — click its icon on the Module Launcher to restore it.
 
@@ -1004,6 +1023,7 @@ Once VenueOS is installed from the Experimental Plugin Repository, updates arriv
 
 These are documented, non-blocking caveats in the current release — none of them require the affected module to be disabled or treated as unfinished.
 
+- **Launcher hotkey:** some combinations that look free are refused, because FFXIV can run a keybind even when extra modifier keys are held (Ctrl+Shift+F1 runs whatever is on Ctrl+F1). This is intentional. Shortcuts used by Windows, other programs or other plugins can't be detected. See [Launcher hotkey](#launcher-hotkey).
 - **Bingo's automated payout has completed live end-to-end testing** and uses server-backed transaction tracking as its source of truth for paid/outstanding — see the [Bingo](#12-bingo) section and [Troubleshooting](#22-troubleshooting) above. An ambiguous outcome is still not the same as unpaid and always requires manual reconciliation, never an automatic retry; Mark Paid/Mark Not Paid, or a normal in-game trade, remain fully supported.
 - **0.3.8 maintenance fixes are awaiting consolidated in-game QA.** The 0.3.8 fixes (Party Finder first-refresh hardening, ShoutRunner's Aetheryte picker and second shout line, Attendance Nearby Guests layout, Raffle rules locking, Block Letters caret handling, Brackets Organizer sign-in/rate-limit handling, the Bingo called-ball fix, and no longer triggering the FFXIV System Menu) passed automated validation but have not yet been through the owner's full live FFXIV acceptance pass. Report anything that behaves unexpectedly.
 - **Block Letters:** typed or pasted text can exceed the chat byte limit; the over-limit warning and disabled Copy apply, and palette insertion stays limited. **ShoutRunner:** an in-world, genuinely stuck transfer dialog is no longer dismissed with a synthetic Escape key (that key opened the System Menu); close it manually if it ever occurs.

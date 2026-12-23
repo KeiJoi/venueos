@@ -2,6 +2,14 @@
 
 A short summary of each VenueOS release. Detailed notes are in `RELEASE.md`, and full investigation reports are under `docs/`. Dates are release dates (UTC). Entries before 0.3.10 were reconstructed from the repository's tags, GitHub Releases, `RELEASE.md` and release commits.
 
+## 0.3.16 — 2026-12-23
+
+- **Module Launcher:** you can assign a hotkey that shows and hides the launcher, in Settings → Launcher. None is assigned by default. A shortcut that would also trigger one of your FFXIV keybinds is refused, and VenueOS tells you which one. It can't see shortcuts used by Windows, other programs or other plugins.
+- **Known limitation:** FFXIV can run a keybind even when you hold extra modifier keys. With Ctrl+F1 bound in game, Ctrl+Shift+F1 runs it too, so VenueOS refuses Ctrl+Shift+F1 as the launcher hotkey. This is deliberate.
+- **Module Launcher:** the hotkey is ignored while you type and toggles once per press. If you later give the same key to something in FFXIV, the hotkey pauses until you change one of them.
+- **Module Launcher:** Shift-click a module's icon to open that module's settings. A normal click works as before, and the tooltip shows both.
+- **Settings → Launcher:** "Show launcher" is now called **Enable launcher**, because an enabled launcher can be temporarily hidden. `/venueos launcher` also brings back a launcher hidden by the hotkey.
+
 ## 0.3.15 — 2026-12-16
 
 - **Greeter:** the greeting **Delay** setting (Settings → Modules → Greeter) can be changed again. Before, **+**, **−** and typing a number all snapped back to 0 because the change was saved but never applied, and greetings never used it. **Auto Greet First Visit Tonight** and **Greeter enabled**, in the same card, had the same problem and now apply right away too.

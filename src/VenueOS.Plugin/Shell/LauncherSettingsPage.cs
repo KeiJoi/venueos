@@ -6,7 +6,7 @@ using VenueOS.Venues;
 
 namespace VenueOS.Plugin.Shell;
 
-/// <summary>Settings → Launcher: Enable/Show, Buttons Per Row, Lock/Edit, Scale, Reset Launcher Position, and the
+/// <summary>Settings → Launcher: Enable, Toggle Hotkey (<see cref="LauncherHotkeyEditor"/>), Buttons Per Row, Lock/Edit, Scale, Reset Launcher Position, and the
 /// per-eligible-module Show-on-Launcher checkboxes with up/down ordering — no in-launcher drag-reorder (the one
 /// existing drag/drop precedent, <c>MacroDragDrop</c>, is a fixed id-onto-slot payload not suited to list
 /// reordering). Live QA follow-up: the launcher is icon-only by convention now, not a toggleable mode, so there is
@@ -14,7 +14,7 @@ namespace VenueOS.Plugin.Shell;
 /// <see cref="ModulesSettingsPage"/>'s exact iteration/row pattern. All changes take effect immediately since they
 /// write straight through <see cref="GlobalSettingsService"/> and the launcher reads it live every frame — no
 /// <c>/xlreload</c> required.</summary>
-internal sealed class LauncherSettingsPage(ModuleHost modules, GlobalSettingsService globalSettings)
+internal sealed class LauncherSettingsPage(ModuleHost modules, GlobalSettingsService globalSettings, LauncherHotkeyEditor hotkeyEditor)
 {
     public void Draw(VenueTheme theme)
     {
@@ -32,10 +32,13 @@ internal sealed class LauncherSettingsPage(ModuleHost modules, GlobalSettingsSer
 
         UiKit.BeginSectionCard("launcher-general", theme, "Launcher");
         var enabled = launcher.Enabled;
-        if (UiKit.Toggle(theme, "Show launcher", ref enabled)) globalSettings.SetLauncher(globalSettings.Launcher with { Enabled = enabled });
+        if (UiKit.Toggle(theme, "Enable launcher", ref enabled)) globalSettings.SetLauncher(globalSettings.Launcher with { Enabled = enabled });
         ImGui.PushStyleColor(ImGuiCol.Text, UiKit.Color(theme.Tokens.TextSecondary));
         ImGui.TextWrapped("A small, always-available hotbar for opening and reaching modules, independent of the main tablet.");
         ImGui.PopStyleColor();
+        ImGui.Spacing();
+
+        hotkeyEditor.Draw(theme);
         ImGui.Spacing();
 
         var locked = launcher.Locked;

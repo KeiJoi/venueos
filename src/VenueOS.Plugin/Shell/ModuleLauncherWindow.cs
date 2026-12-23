@@ -149,24 +149,23 @@ internal static class ModuleLauncherWindow
 
         var iconCenter = start + size / 2;
         AppIcons.Draw(module.Descriptor.Icon, iconCenter, 13 * scale, UiKit.ColorU32(theme.Tokens.TextPrimary));
-        // The module's full display name lives here now — the button itself never draws a label — plus a state
-        // hint (whether it's currently expanded/collapsed/hidden isn't otherwise shown here).
-        if (hovered) ImGui.SetTooltip(module.Descriptor.DisplayName);
+        // The module's full display name lives here now — the button itself never draws a label — plus what a click
+        // and a Shift-click do in the module's current state.
+        if (hovered) ImGui.SetTooltip(LauncherClicks.Tooltip(module.Descriptor.DisplayName, state, module.HasDedicatedSettings));
         ImGui.PopID();
 
-        if (clicked) RouteClick(windowManager, module.Descriptor.Id, state);
+        // KeyShift is either Shift key, read on the same frame the click registers.
+        if (clicked) RouteClick(windowManager, module, LauncherClicks.Resolve(state, ImGui.GetIO().KeyShift));
     }
 
-    /// <summary>Closed → Open (idempotent, applies the remembered preference if present). Hidden → Restore (returns
-    /// to whichever of Expanded/Collapsed it was before being hidden). Collapsed/Expanded → RequestFocus only —
-    /// deliberately never auto-expands a deliberately collapsed window.</summary>
-    private static void RouteClick(ModuleWindowManager windowManager, string moduleId, ModulePresentationState? state)
+    private static void RouteClick(ModuleWindowManager windowManager, IVenueModule module, LauncherClickAction action)
     {
-        switch (state)
+        switch (action)
         {
-            case null: windowManager.Open(moduleId); break;
-            case ModulePresentationState.Hidden: windowManager.Restore(moduleId); break;
-            default: windowManager.RequestFocus(moduleId); break;
+            case LauncherClickAction.OpenSettings: windowManager.OpenModuleSettings(module); break;
+            case LauncherClickAction.Open: windowManager.Open(module.Descriptor.Id); break; // idempotent, applies the remembered preference if present
+            case LauncherClickAction.Restore: windowManager.Restore(module.Descriptor.Id); break;
+            default: windowManager.RequestFocus(module.Descriptor.Id); break;
         }
     }
 }

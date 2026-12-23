@@ -12,7 +12,7 @@ Each module is a small application inside VenueOS — see [NEW_MODULE_GUIDE.md](
 
 ## Module Launcher & Window Management
 
-A compact, icon-only Module Launcher gives quick access to any module's window independent of the main tablet, with configurable order, visibility, and layout. Detached module windows (and the main tablet itself) support Collapse and Minimize in addition to Close — both are purely presentational and never affect a module's actual running operation. See the User Manual's [Module Launcher & Window Management](docs/USER_MANUAL.md#20-module-launcher--window-management) section for details.
+A compact, icon-only Module Launcher gives quick access to any module's window independent of the main tablet, with configurable order, visibility, and layout, an optional show/hide hotkey, and Shift-click to open a module's settings. Detached module windows (and the main tablet itself) support Collapse and Minimize in addition to Close — both are purely presentational and never affect a module's actual running operation. See the User Manual's [Module Launcher & Window Management](docs/USER_MANUAL.md#20-module-launcher--window-management) section for details.
 
 ## User Manual
 
